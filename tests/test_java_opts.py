@@ -122,15 +122,13 @@ def test_jvm_cms_slow_death_oom():
 
 def test_jvm_g1_slow_death_oom():
     """
-    Executes a program which over time does way more GC than actual execution
-
-    In this case -XX:GCTimeLimit and -XX:GCHeapFreeLimit do squat for G1GC
+    Without the JVM's GC overhead limit, the workload keeps running despite
+    spending most of its time in GC.
     """
     g1_slow_death = java_cmd[
         '-Xmx100m',
         '-XX:+UseG1GC',
-        '-XX:GCTimeLimit=20',
-        '-XX:GCHeapFreeLimit=80',
+        '-XX:-UseGCOverheadLimit',
         '-cp', class_path,
         'SlowDeathOOM'
     ]
