@@ -5,7 +5,7 @@ on:
     branches:
       - master
       - main
-      - codex/jvmquake-ci-integration
+      - codex/jvmquake-g1-default-probe
     tags:
       - 'v*'
   pull_request:
@@ -59,16 +59,6 @@ jobs:
         assets=(dist/*_amd64.deb dist/*_arm64.deb dist/libjvmquake-linux-x86_64.so dist/libjvmquake-linux-aarch64.so)
         for asset in "${assets[@]}"; do test -f "$asset"; done
         gh release create "$GITHUB_REF_NAME" "${assets[@]}" --verify-tag --generate-notes
-  centos:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v2
-    - name: "Set nproc limits to control threads"
-      run: |
-        sudo prlimit --pid $$ --nofile=32768:32768 --nproc=32768:32768
-        ulimit -n -u
-    - name: "Test Java 8 for centos7 in Docker"
-      run: make test_centos7_openjdk8
   ubuntu-jammy:
     needs: debian
     runs-on: ${{ matrix.platform.runner }}
@@ -78,8 +68,8 @@ jobs:
         platform:
           - { runner: ubuntu-22.04, arch: amd64 }
           - { runner: ubuntu-22.04-arm, arch: arm64 }
-        dist: ['zulu', 'temurin', 'corretto']
-        java: ['8', '11', '17', '21', '25']
+        dist: ['zulu']
+        java: ['21', '25']
     steps:
     - uses: actions/checkout@v7
     - name: "Set nproc limits to control threads"

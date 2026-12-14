@@ -128,7 +128,6 @@ def test_jvm_g1_slow_death_oom():
     g1_slow_death = java_cmd[
         '-Xmx100m',
         '-XX:+UseG1GC',
-        '-XX:-UseGCOverheadLimit',
         '-cp', class_path,
         'SlowDeathOOM'
     ]
