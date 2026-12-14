@@ -1,7 +1,7 @@
-name: G1 major-version probe
+name: G1 exact-version probe
 on:
   push:
-    branches: [codex/jvmquake-g1-major-probe]
+    branches: [codex/jvmquake-g1-exact-versions-probe]
 permissions:
   contents: read
 jobs:
@@ -12,7 +12,9 @@ jobs:
       matrix:
         runner: [ubuntu-22.04, ubuntu-22.04-arm]
         dist: [zulu, temurin, corretto]
-        java: ['17', '21', '25']
+        java:
+          - { version: '21.0.13.1', major: '21' }
+          - { version: '25.0.5.1', major: '25' }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -21,13 +23,16 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: ${{ matrix.dist }}
-          java-version: ${{ matrix.java }}
+          java-version: ${{ matrix.java.version }}
       - name: Prepare tests
+        env:
+          EXPECTED_JAVA_VERSION: ${{ matrix.java.version }}
         run: |
           java -version
+          java -XshowSettings:properties -version 2>&1 | awk -v expected="$EXPECTED_JAVA_VERSION" '$1 == "java.version" && $2 == "=" && $3 == expected {found=1} END {exit !found}'
           python -m pip install pytest plumbum
           make all java_test_targets
       - name: Test JVM baseline and jvmquake
         env:
-          JAVA_MAJOR_VERSION: ${{ matrix.java }}
+          JAVA_MAJOR_VERSION: ${{ matrix.java.major }}
         run: python -m pytest -q -s tests/test_java_opts.py::test_jvm_g1_slow_death_oom tests/test_hard_ooms.py::test_jvmquake_g1_slow_death_oom
