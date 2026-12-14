@@ -1,9 +1,15 @@
 ARG CENTOS_VERSION=7
 
-FROM centos:$CENTOS_VERSION as builder
+FROM centos:$CENTOS_VERSION AS base
+# CentOS 7 reached end of life; its packages now live in the vault.
+RUN sed -i -e 's/^mirrorlist=/#mirrorlist=/' \
+    -e 's|^#baseurl=http://mirror.centos.org/centos/\$releasever|baseurl=https://vault.centos.org/7.9.2009|' \
+    /etc/yum.repos.d/CentOS-Base.repo
+RUN yum update -y
+
+FROM base AS builder
 ARG JAVA_VERSION=1.8.0
 
-RUN yum update -y
 RUN yum install -y java-$JAVA_VERSION-openjdk-devel
 RUN yum install -y make
 ENV JAVA_HOME /usr/lib/jvm/java-$JAVA_VERSION-openjdk/
@@ -12,10 +18,9 @@ WORKDIR /work
 COPY . /work
 RUN make java_test_targets
 
-FROM centos:$CENTOS_VERSION
+FROM base
 ARG JAVA_VERSION=1.8.0
 
-RUN yum update -y
 RUN yum install -y java-$JAVA_VERSION-openjdk-headless
 RUN yum install -y python3
 
