@@ -138,12 +138,13 @@ def test_jvm_g1_slow_death_oom():
     ]
     print("Executing Complex G1 Slow Death OOM")
     print("[{0}]".format(g1_slow_death))
-    try:
+    if JAVA_MAJOR_VERSION < 21:
+        with pytest.raises(plumbum.commands.processes.ProcessTimedOut):
+            g1_slow_death.run(retcode=3, timeout=10)
+    else:
         _, stdout, stderr = g1_slow_death.run(retcode=1, timeout=10)
-    except plumbum.commands.processes.ProcessTimedOut:
-        return
-    assert 'GC Overhead Limit exceeded too often' in stdout
-    assert 'java.lang.OutOfMemoryError' in stderr
+        assert 'GC Overhead Limit exceeded too often' in stdout
+        assert 'java.lang.OutOfMemoryError' in stderr
 
 
 @pytest.mark.skip(reason="ZGC just ooms immediately")

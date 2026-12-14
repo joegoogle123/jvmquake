@@ -1,107 +1,33 @@
----
-name: jvmquake-ci
+name: G1 major-version probe
 on:
   push:
-    branches:
-      - master
-      - main
-    tags:
-      - 'v*'
-  pull_request:
+    branches: [codex/jvmquake-g1-major-probe]
 permissions:
   contents: read
 jobs:
-  debian:
-    strategy:
-      matrix:
-        include:
-          - runner: ubuntu-24.04
-            arch: amd64
-          - runner: ubuntu-24.04-arm
-            arch: arm64
+  probe:
     runs-on: ${{ matrix.runner }}
-    steps:
-    - uses: actions/checkout@v7
-    - name: Build binary and Debian package
-      run: |
-        make build_deb_in_docker
-    - name: Prepare release assets
-      run: cp build/libjvmquake-linux-*.so dist/
-    - uses: actions/upload-artifact@v7
-      with:
-        name: jvmquake-${{ matrix.arch }}
-        path: |
-          dist/*.deb
-          dist/*.so
-        if-no-files-found: error
-  release:
-    if: github.ref_type == 'tag'
-    needs: ubuntu-jammy
-    runs-on: ubuntu-latest
-    concurrency:
-      group: release-${{ github.ref }}
-      cancel-in-progress: false
-    permissions:
-      contents: write
-    steps:
-    - uses: actions/download-artifact@v8
-      with:
-        pattern: jvmquake-*
-        path: dist
-        merge-multiple: true
-    - name: Publish release assets
-      env:
-        GH_TOKEN: ${{ github.token }}
-        GH_REPO: ${{ github.repository }}
-      run: |
-        shopt -s failglob
-        assets=(dist/*_amd64.deb dist/*_arm64.deb dist/libjvmquake-linux-x86_64.so dist/libjvmquake-linux-aarch64.so)
-        for asset in "${assets[@]}"; do test -f "$asset"; done
-        gh release create "$GITHUB_REF_NAME" "${assets[@]}" --verify-tag --generate-notes
-  centos:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v2
-    - name: "Set nproc limits to control threads"
-      run: |
-        sudo prlimit --pid $$ --nofile=32768:32768 --nproc=32768:32768
-        ulimit -n -u
-    - name: "Test Java 8 for CentOS Stream 9 in Docker"
-      run: make test_centos9_openjdk8
-  ubuntu-jammy:
-    needs: debian
-    runs-on: ${{ matrix.platform.runner }}
     strategy:
       fail-fast: false
       matrix:
-        platform:
-          - { runner: ubuntu-22.04, arch: amd64 }
-          - { runner: ubuntu-22.04-arm, arch: arm64 }
-        dist: ['zulu', 'temurin', 'corretto']
-        java: ['8', '11', '17', '21', '25']
+        runner: [ubuntu-22.04, ubuntu-22.04-arm]
+        dist: [zulu, temurin, corretto]
+        java: ['17', '21', '25']
     steps:
-    - uses: actions/checkout@v7
-    - name: "Set nproc limits to control threads"
-      run: |
-        sudo prlimit --pid $$ --nofile=32768:32768 --nproc=32768:32768
-        ulimit -n -u
-    - name: "Setup python for tox"
-      uses: actions/setup-python@v7
-      with:
-        python-version: "3.11"
-    - name: "Install tox for test suite"
-      run: pip install tox
-    - uses: actions/setup-java@v6
-      with:
-        distribution: ${{ matrix.dist }}
-        java-version: ${{ matrix.java }}
-    - uses: actions/download-artifact@v8
-      with:
-        name: jvmquake-${{ matrix.platform.arch }}
-        path: build
-    - name: Build jvmquake tests against Java ${{ matrix.java }}
-      run: make -C tests
-    - name: Run jvmquake tests against Java ${{ matrix.java }}
-      env:
-        JAVA_MAJOR_VERSION: ${{ matrix.java }}
-      run: tox -e test,test_jvm
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-java@v6
+        with:
+          distribution: ${{ matrix.dist }}
+          java-version: ${{ matrix.java }}
+      - name: Prepare tests
+        run: |
+          java -version
+          python -m pip install pytest plumbum
+          make all java_test_targets
+      - name: Test JVM baseline and jvmquake
+        env:
+          JAVA_MAJOR_VERSION: ${{ matrix.java }}
+        run: python -m pytest -q -s tests/test_java_opts.py::test_jvm_g1_slow_death_oom tests/test_hard_ooms.py::test_jvmquake_g1_slow_death_oom
