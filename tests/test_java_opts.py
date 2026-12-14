@@ -13,6 +13,7 @@
 # limitations under the License.
 
 from pathlib import Path
+import re
 
 import plumbum
 import pytest
@@ -121,23 +122,41 @@ def test_jvm_cms_slow_death_oom():
 
 
 def test_jvm_g1_slow_death_oom():
-    """
-    Executes a program which over time does way more GC than actual execution
+    """Check the JVM's GC overhead limits without jvmquake.
 
-    In this case -XX:GCTimeLimit and -XX:GCHeapFreeLimit do squat for G1GC
+    Older G1 implementations may keep running; newer ones can trigger an
+    OOM when the limits are exceeded.
     """
+    gc_logging = '-Xlog:gc' if JAVA_MAJOR_VERSION > 8 else '-XX:+PrintGC'
     g1_slow_death = java_cmd[
         '-Xmx100m',
         '-XX:+UseG1GC',
         '-XX:GCTimeLimit=20',
         '-XX:GCHeapFreeLimit=80',
+        gc_logging,
         '-cp', class_path,
         'SlowDeathOOM'
     ]
     print("Executing Complex G1 Slow Death OOM")
     print("[{0}]".format(g1_slow_death))
-    with (pytest.raises(plumbum.commands.processes.ProcessTimedOut)):
-        g1_slow_death.run(retcode=3, timeout=10)
+    try:
+        _, stdout, stderr = g1_slow_death.run(retcode=1, timeout=10)
+    except plumbum.commands.processes.ProcessTimedOut:
+        # G1 support was introduced in JDK 26 and backported to these updates.
+        if JAVA_MAJOR_VERSION >= 26:
+            pytest.fail('G1 did not enforce the GC overhead limit')
+        if JAVA_MAJOR_VERSION in (21, 25):
+            _, _, settings = java_cmd['-XshowSettings:properties', '-version'].run()
+            match = re.search(r'^\s*java\.version\s*=\s*(\d+)(?:\.(\d+))?(?:\.(\d+))?',
+                              settings, re.MULTILINE)
+            assert match is not None
+            version = tuple(int(part or 0) for part in match.groups())
+            minimum = (21, 0, 12) if JAVA_MAJOR_VERSION == 21 else (25, 0, 3)
+            assert version < minimum, 'G1 did not enforce the GC overhead limit'
+        return
+    assert 'GC Overhead Limit exceeded too often' in stdout
+    assert 'java.lang.OutOfMemoryError' in stderr
+
 
 @pytest.mark.skip(reason="ZGC just ooms immediately")
 def test_jvm_zgc_slow_death_oom():
