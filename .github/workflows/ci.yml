@@ -5,6 +5,7 @@ on:
     branches:
       - master
       - main
+      - codex/jvmquake-final-integration-v3
     tags:
       - 'v*'
   pull_request:
